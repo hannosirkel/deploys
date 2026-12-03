@@ -55,7 +55,7 @@ chat = one(documents, 'Deployment', 'ai-portal-librechat')
 raise 'LibreChat must remain stopped until its profile bootstrap is ready' unless chat.dig('spec', 'replicas') == 0
 chat_pod = chat.dig('spec', 'template', 'spec')
 chat_container = chat_pod.fetch('containers').fetch(0)
-raise 'LibreChat image must pin v0.8.7 by digest' unless chat_container['image'].match?(%r{\Aghcr\.io/danny-avila/librechat:v0\.8\.7@sha256:[0-9a-f]{64}\z})
+raise 'LibreChat image must pin v0.8.9 by digest' unless chat_container['image'].match?(%r{\Aghcr\.io/librechat-ai/librechat:v0\.8\.9@sha256:[0-9a-f]{64}\z})
 raise 'LibreChat must not receive a service account token' unless chat_pod['automountServiceAccountToken'] == false
 raise 'LibreChat must run as its non-root image user' unless chat_pod.dig('securityContext', 'runAsNonRoot') == true && chat_pod.dig('securityContext', 'runAsUser') == 1000
 raise 'LibreChat must have a read-only root filesystem' unless chat_container.dig('securityContext', 'readOnlyRootFilesystem') == true
