@@ -1,12 +1,25 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["local>hannosirkel/architecture//templates/default"],
+  "extends": [
+    "local>hannosirkel/architecture//templates/default"
+  ],
   "packageRules": [
     {
       "description": "A first-party image is promoted here by its application's release workflow, by digest, never by Renovate. It carries no moving tag, so the kustomize manager resolves a digest-only pin against :latest, which these packages do not publish, and every run reports a lookup failure. See AGENTS.md, 'Promotion and rollback'. Third-party base images keep updating.",
-      "matchDatasources": ["docker"],
-      "matchPackageNames": ["ghcr.io/hannosirkel/**"],
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "ghcr.io/hannosirkel/**",
+        "ghcr.io/plepicgames/**"
+      ],
       "enabled": false
     }
-  ]
+  ],
+  "kubernetes": {
+    "description": "Renovate's kubernetes manager has no default file patterns. Without these, the StatefulSet and Deployment images written in plain manifests (postgres, redis, mongo, nginx) are never looked at; only kustomize image overrides were.",
+    "managerFilePatterns": [
+      "/^[a-z0-9-]+/.+\\.ya?ml$/"
+    ]
+  }
 }
