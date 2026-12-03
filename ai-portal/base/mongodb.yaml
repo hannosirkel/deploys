@@ -51,7 +51,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: mongodb
-          image: mongo:8.0.32@sha256:4968f22d0c6c10ef29952f3e807f62872ba22b3312f25803564fbfc08255efc2
+          image: mongo:8.0.38@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4
           imagePullPolicy: IfNotPresent
           args:
             - mongod

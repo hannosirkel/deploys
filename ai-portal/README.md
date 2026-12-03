@@ -75,12 +75,13 @@ restricted fallback. `OPENID_ADMIN_ROLE` separately grants `ADMIN` from
 the `ai-portal-admin` claim. Local password registration and login are
 disabled in the workload environment.
 
-The `ai-portal-librechat-bootstrap-v1` Job runs after MongoDB is ready and
+The `ai-portal-librechat-bootstrap-v2` Job runs after MongoDB is ready and
 before chat starts. It uses the MongoDB app account to reconcile the
 restrictive `USER` fallback, ordinary and future restricted roles, and an
 active `ADMIN` role config from `admin-override.json`. It is safe to rerun.
 Argo CD does not rerun a completed Job when its ConfigMap changes; bump the
-versioned Job name and its test when changing the bootstrap policy. Do not
+versioned Job name and its test when changing the bootstrap policy or its
+MongoDB image, since a Job's pod template is immutable. Do not
 replace this reconciliation with an unrecorded admin-panel edit.
 
 The pinned v0.8.9 LibreChat Deployment and ClusterIP Service are staged at
