@@ -4,6 +4,9 @@ kind: Kustomization
 namespace: lousydeal
 resources:
   - ../../base
+components:
+  - ../../components/postgresql-19
+  - ../../components/redis-8
 # Both images start on the all-zero SHA-256 sentinel, naming an image that was
 # never built -- it is not deployable in the only sense this repository can
 # guarantee, because a workload that reaches a cluster on it fails to pull
@@ -75,6 +78,13 @@ patches:
   - target:
       kind: PersistentVolumeClaim
       name: lousydeal-postgresql
+    patch: |-
+      - op: replace
+        path: /spec/resources/requests/storage
+        value: 10Gi
+  - target:
+      kind: PersistentVolumeClaim
+      name: lousydeal-postgresql-19
     patch: |-
       - op: replace
         path: /spec/resources/requests/storage
