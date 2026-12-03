@@ -5,6 +5,9 @@ namespace: lousydeal-test
 nameSuffix: -test
 resources:
   - ../../base
+components:
+  - ../../components/postgresql-19
+  - ../../components/redis-8
 images:
   - name: ghcr.io/hannosirkel/lousydeal-backend
     newName: ghcr.io/hannosirkel/lousydeal-backend
@@ -43,6 +46,13 @@ patches:
   - target:
       kind: PersistentVolumeClaim
       name: lousydeal-postgresql
+    patch: |-
+      - op: replace
+        path: /spec/resources/requests/storage
+        value: 3Gi
+  - target:
+      kind: PersistentVolumeClaim
+      name: lousydeal-postgresql-19
     patch: |-
       - op: replace
         path: /spec/resources/requests/storage
