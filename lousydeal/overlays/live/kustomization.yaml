@@ -23,6 +23,11 @@ images:
     newName: ghcr.io/hannosirkel/lousydeal-storefront
     digest: sha256:3b8db45c0a75b56e3e2364905728d9a9b21fdd548c7c1d946d4022a91d32ab04
 patches:
+  # Maintenance freeze for the PostgreSQL 17 -> 19 cut-over (2026-12-03): no
+  # writer runs while the final dump is taken and restored. Removed again by
+  # the change that follows the restore.
+  - target: {kind: Deployment, name: lousydeal-backend|lousydeal-worker}
+    patch: '[{"op":"replace","path":"/spec/replicas","value":0}]'
   # 8121: the next free slot after the reference's 8101/8102 (live) and
   # 8111/8112 (test) and Servitium's 8098/8099 -- all on the one shared
   # WireGuard address `192.168.21.2`, so every application/environment pair
