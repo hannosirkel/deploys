@@ -83,7 +83,7 @@ Argo CD does not rerun a completed Job when its ConfigMap changes; bump the
 versioned Job name and its test when changing the bootstrap policy. Do not
 replace this reconciliation with an unrecorded admin-panel edit.
 
-The pinned v0.8.7 LibreChat Deployment and ClusterIP Service are staged at
+The pinned v0.8.9 LibreChat Deployment and ClusterIP Service are staged at
 zero replicas. Its OIDC URL and public origin are reserved placeholders until
 Orange patches them with live values. Existing ESO Secrets supply its
 MongoDB, OpenRouter, OIDC client, and LibreChat runtime credentials. Before
