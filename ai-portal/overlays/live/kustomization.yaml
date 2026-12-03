@@ -6,4 +6,4 @@ resources:
 images:
   - name: ghcr.io/hannosirkel/ai-portal
     newName: ghcr.io/hannosirkel/ai-portal
-    digest: sha256:35e473f80410379aaf0b1b4f4737c8cfdf14ad49203f1bcd27cdb8e94b70152d
+    digest: sha256:d76800b8426f87062c1ed54e7b321470ad4df658b4e66d7cb675afe17e9a8e98
