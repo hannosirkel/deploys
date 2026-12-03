@@ -16,11 +16,6 @@ images:
     newName: ghcr.io/hannosirkel/plepic-storefront
     digest: sha256:893627906bdc64ce924602147329e79b1dd1621a0a3790879a13c412f613846e
 patches:
-  # Maintenance freeze for the PostgreSQL 17 -> 19 cut-over (2026-12-03): no
-  # writer runs while the final dump is taken and restored. Removed again by
-  # the change that follows the restore.
-  - target: {kind: Deployment, name: plepic-backend|plepic-worker}
-    patch: '[{"op":"replace","path":"/spec/replicas","value":0}]'
   - target:
       kind: Service
       name: plepic-storefront
