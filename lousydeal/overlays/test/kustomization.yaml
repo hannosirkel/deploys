@@ -16,11 +16,6 @@ images:
     newName: ghcr.io/hannosirkel/lousydeal-storefront
     digest: sha256:a58c55cfc79f106f1797cdeead46a5a0b308370625e9ac83514d1c88a4a76d39
 patches:
-  # Maintenance freeze for the PostgreSQL 17 -> 19 cut-over (2026-12-03): no
-  # writer runs while the final dump is taken and restored. Removed again by
-  # the change that follows the restore.
-  - target: {kind: Deployment, name: lousydeal-backend|lousydeal-worker}
-    patch: '[{"op":"replace","path":"/spec/replicas","value":0}]'
   # 8131: this environment's slot in the same shared-WireGuard-address
   # sequence `overlays/live/kustomization.yaml` explains. This is the one
   # storefront hostname this slice ever routes to the public Internet
