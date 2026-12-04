@@ -11,7 +11,7 @@ ruby -ryaml - "$rendered" "$bootstrap" <<'RUBY'
 documents = YAML.load_stream(File.read(ARGV.fetch(0)))
 find = ->(kind, name) { documents.find { |item| item['kind'] == kind && item.dig('metadata', 'name') == name } }
 config = find.call('ConfigMap', 'ai-portal-librechat-bootstrap')
-job = find.call('Job', 'ai-portal-librechat-bootstrap-v3')
+job = find.call('Job', 'ai-portal-librechat-bootstrap-v4')
 abort 'bootstrap ConfigMap or Job missing' unless config && job
 abort 'policy must precede bootstrap Job' unless find.call('ConfigMap', 'ai-portal-librechat-policy').dig('metadata', 'annotations', 'argocd.argoproj.io/sync-wave') == '-20'
 abort 'bootstrap must run after MongoDB' unless job.dig('metadata', 'annotations', 'argocd.argoproj.io/sync-wave') == '-10'
