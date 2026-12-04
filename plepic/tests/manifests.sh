@@ -2023,7 +2023,7 @@ live_options = {
     'plepic-import-expectation' => ['CATALOGUE_IMPORT_ARCHIVE_SHA256'],
     'plepic-omniva' => OMNIVA_CREDENTIAL_KEYS,
   },
-  pvc_sizes: { 'postgresql' => '20Gi', 'redis' => '2Gi', 'assets' => '10Gi' },
+  pvc_sizes: { 'postgresql-19' => '20Gi', 'redis' => '2Gi', 'assets' => '10Gi' },
   resources: live_resources,
   # Reserved names, and an explicitly empty test-hostname list: live indexes
   # every hostname it answers to. See the block in assert_manifest for why the
@@ -2051,7 +2051,7 @@ test_options = {
     # which is exactly what `optional: true` is for.
     'plepic-omniva' => OMNIVA_CREDENTIAL_KEYS,
   },
-  pvc_sizes: { 'postgresql' => '5Gi', 'redis' => '1Gi', 'assets' => '2Gi' },
+  pvc_sizes: { 'postgresql-19' => '5Gi', 'redis' => '1Gi', 'assets' => '2Gi' },
   resources: test_resources,
   # The test environment's canonical host is also the one entry in its own
   # test-hostname list. That identity is what makes isTestHost() true for every
