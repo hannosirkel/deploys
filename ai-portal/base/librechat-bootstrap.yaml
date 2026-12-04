@@ -70,7 +70,7 @@ data:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: ai-portal-librechat-bootstrap-v2
+  name: ai-portal-librechat-bootstrap-v3
   annotations: {argocd.argoproj.io/sync-wave: "-10"}
 spec:
   backoffLimit: 2
@@ -93,7 +93,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: bootstrap
-          image: mongo:8.0.38@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4
+          image: mongo:8.3.17@sha256:a387ca714af4a646dc05ae2006998315875726f93be45fe83be5f7076b636afa
           imagePullPolicy: IfNotPresent
           command: [/bin/bash, -ec]
           args:
