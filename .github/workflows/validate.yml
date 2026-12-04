@@ -160,7 +160,7 @@ jobs:
       - name: Lint workflows with zizmor
         run: |
           set -euo pipefail
-          python -m pip install zizmor==1.29.0
+          python -m pip install zizmor==1.33.1
           zizmor --no-progress .github/workflows/
 
   documentation:
