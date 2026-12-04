@@ -49,12 +49,13 @@ jobs:
           KUBECONFORM_VERSION: 0.8.0
           KUBECONFORM_SHA256: >-
             9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
-          # The Orange cluster runs K3s v1.36.2+k3s1, so schemas are resolved
-          # for Kubernetes 1.36.2. Without this kubeconform reads whatever
+          # The Orange cluster runs K3s v1.37.2+k3s1, so schemas are resolved
+          # for the newest published 1.37 patch, 1.37.3; a patch release does
+          # not change the API schemas. Without this kubeconform reads whatever
           # kubernetes-json-schema has at `master`, which makes the gate's
           # strictness drift with an upstream repository nobody here controls.
           # Change this when the cluster changes, not before.
-          KUBERNETES_VERSION: 1.36.2
+          KUBERNETES_VERSION: 1.37.3
         run: |
           set -euo pipefail
           archive="kubeconform-linux-amd64.tar.gz"
@@ -151,8 +152,8 @@ jobs:
           persist-credentials: false
 
       - name: Set up Python
-        # actions/setup-python v7.0.0
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        # actions/setup-python v7.1.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.15.2'
 
@@ -173,8 +174,8 @@ jobs:
           persist-credentials: false
 
       - name: Check layout
-        # DavidAnson/markdownlint-cli2-action v24.2.0
-        uses: DavidAnson/markdownlint-cli2-action@21c1be1b93ad9ed58fa840aacc3f279cde2a72ff
+        # DavidAnson/markdownlint-cli2-action v25.1.0
+        uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7
         with:
           globs: '**/*.md'
 
