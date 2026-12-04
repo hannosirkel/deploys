@@ -33,9 +33,14 @@ data:
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: plepic-postgresql
+  # The PostgreSQL 19 data directory. The claim name carries the major it
+  # was initialised with: a major upgrade is a logical restore into a new
+  # claim, never an in-place start on this one. Prune=false keeps a removal
+  # from this file from deleting the data.
+  name: plepic-postgresql-19
   annotations:
     argocd.argoproj.io/sync-wave: "-20"
+    argocd.argoproj.io/sync-options: Prune=false
 spec:
   accessModes: [ReadWriteOnce]
   resources:
@@ -73,7 +78,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: postgresql
-          image: postgres:17.10-bookworm@sha256:4f736ae292687621d4dbe0d499ffd024a36bd2ee7d8ca6f2ccd4c800f047b394
+          image: postgres:19.0-bookworm@sha256:f8b826440669ad283328d2ac8326682539eddd91867904ad5abf4ec19269d241
           imagePullPolicy: IfNotPresent
           ports:
             - name: postgresql
@@ -99,7 +104,7 @@ spec:
                   name: plepic-runtime-credentials
                   key: DATABASE_PASSWORD
             - name: PGDATA
-              value: /var/lib/postgresql/data/pgdata
+              value: /var/lib/postgresql/19/docker
           readinessProbe: &postgresql-probe
             exec:
               command: [pg_isready, --username=postgres, --dbname=postgres]
@@ -117,7 +122,7 @@ spec:
             readOnlyRootFilesystem: true
           volumeMounts:
             - name: data
-              mountPath: /var/lib/postgresql/data
+              mountPath: /var/lib/postgresql
             - name: init
               mountPath: /docker-entrypoint-initdb.d
               readOnly: true
@@ -130,7 +135,7 @@ spec:
       volumes:
         - name: data
           persistentVolumeClaim:
-            claimName: plepic-postgresql
+            claimName: plepic-postgresql-19
         - name: init
           configMap:
             name: plepic-postgresql-init

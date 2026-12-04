@@ -58,7 +58,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: redis
-          image: redis:7.4.6-bookworm@sha256:a9cc41d6d01da2aa26c219e4f99ecbeead955a7b656c1c499cce8922311b2514
+          image: redis:8.12.0-trixie@sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed
           imagePullPolicy: IfNotPresent
           command: [/bin/sh, -ec]
           # `-@dangerous` denies the whole category; `+info` is re-allowed

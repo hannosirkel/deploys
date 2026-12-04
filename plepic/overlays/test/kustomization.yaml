@@ -5,9 +5,6 @@ namespace: plepic-test
 nameSuffix: -test
 resources:
   - ../../base
-components:
-  - ../../components/postgresql-19
-  - ../../components/redis-8
 images:
   - name: ghcr.io/hannosirkel/plepic-backend
     newName: ghcr.io/hannosirkel/plepic-backend
@@ -30,13 +27,6 @@ patches:
       - op: replace
         path: /spec/ports/0/port
         value: 8112
-  - target:
-      kind: PersistentVolumeClaim
-      name: plepic-postgresql
-    patch: |-
-      - op: replace
-        path: /spec/resources/requests/storage
-        value: 5Gi
   - target:
       kind: PersistentVolumeClaim
       name: plepic-postgresql-19
