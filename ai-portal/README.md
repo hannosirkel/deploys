@@ -75,7 +75,7 @@ restricted fallback. `OPENID_ADMIN_ROLE` separately grants `ADMIN` from
 the `ai-portal-admin` claim. Local password registration and login are
 disabled in the workload environment.
 
-The `ai-portal-librechat-bootstrap-v3` Job runs after MongoDB is ready and
+The `ai-portal-librechat-bootstrap-v4` Job runs after MongoDB is ready and
 before chat starts. It uses the MongoDB app account to reconcile the
 restrictive `USER` fallback, ordinary and future restricted roles, and an
 active `ADMIN` role config from `admin-override.json`. It is safe to rerun.
