@@ -30,7 +30,7 @@ deployment = one.call('Deployment', 'ai-portal-openrouter-egress')
 abort 'proxy must be one replica' unless deployment.dig('spec', 'replicas') == 1
 pod = deployment.dig('spec', 'template', 'spec')
 container = pod.fetch('containers').fetch(0)
-abort 'proxy must use pinned unprivileged image' unless container.fetch('image').match?(%r{\Anginxinc/nginx-unprivileged:1\.31\.7-alpine@sha256:[0-9a-f]{64}\z})
+abort 'proxy must use pinned unprivileged image' unless container.fetch('image').match?(%r{\Anginx/nginx-unprivileged:1\.31\.10-alpine3\.24@sha256:[0-9a-f]{64}\z})
 abort 'proxy must run without a service account or root filesystem writes' unless pod['automountServiceAccountToken'] == false && pod.dig('securityContext', 'runAsNonRoot') == true && pod.dig('securityContext', 'runAsUser') == 101 && container.dig('securityContext', 'readOnlyRootFilesystem') == true
 abort 'proxy must not receive a Secret' if container.fetch('env', []).any? { |item| item.key?('valueFrom') } || pod.fetch('volumes').any? { |item| item.key?('secret') }
 abort 'proxy service must be private' unless one.call('Service', 'ai-portal-openrouter-egress').dig('spec', 'type') == 'ClusterIP'
