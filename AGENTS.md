@@ -54,10 +54,8 @@ Argo CD reconciles into the Orange runtime. The repository root is not a
 deployable Kustomization. The application roots today are `plepic/`,
 `servitium/`, `lousydeal/`, `ai-portal/` and `lunar-base/`. The AI Portal root
 currently holds policy only and has no Argo CD Application. The Lunar Base root
-has one overlay, `live`, by the operator's decision of 2026-10-11: the game has
-no test environment, so its first run in the cluster is in live, behind an
-address nobody is sent to until the shop page links it. It has no Argo CD
-Application yet either, so it is inert on merge. An Argo CD Application
+has two overlays, `live` and `test`; test runs one pull request's build, with
+Jev off. An Argo CD Application
 reconciles
 `lousydeal` as of `orange` `main` `fc08f33`
 (`roles/argocd/templates/lousydeal-application.yaml.j2`)
@@ -80,6 +78,7 @@ kubectl kustomize servitium/overlays/test
 kubectl kustomize lousydeal/overlays/live
 kubectl kustomize lousydeal/overlays/test
 kubectl kustomize lunar-base/overlays/live
+kubectl kustomize lunar-base/overlays/test
 kubectl kustomize ai-portal/overlays/live
 ```
 
