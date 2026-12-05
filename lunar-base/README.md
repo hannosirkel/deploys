@@ -4,28 +4,30 @@ This application root holds the namespaced Kubernetes resources for the Lunar
 Base online card game. The game's source and its image build live in
 [`plepicgames/lunar-base`](https://github.com/plepicgames/lunar-base).
 
-These manifests describe desired state only. No Argo CD Application reads this
-root yet, so nothing here is deployed.
+These manifests describe desired state only. Orange's Argo CD Applications
+`lunar-base` and `lunar-base-test` reconcile the two overlays.
 
-## One environment
+## Two environments
 
-The game has one environment, live, by the operator's decision of 2026-10-11.
-There is no test overlay, no test namespace and no test promotion. The game's
-first run in the cluster is therefore in live. It runs behind an address that
-nobody is sent to until the shop page links it.
+The game has two environments, live and test. Test came back by the operator's
+decision of 2026-12-05, which replaces the one-environment decision of
+2026-10-11. Test receives one pull request's own build when the application's
+`deploy-test` label is applied, and is served at `/play/lunar-base` on the
+shop's test hostname.
 
-The contract test refuses a second directory under `overlays/`, so a test
-overlay cannot come back without its own assertions.
+The contract test checks both overlays and refuses a third directory under
+`overlays/`, so another overlay cannot appear without its own assertions.
 
 ## What is here
 
 `base/` defines one Deployment, its Service, the claim for the game logs, and
-two NetworkPolicies: default-deny, and ingress to the game. `overlays/live` is
-the only deployable root:
+two NetworkPolicies: default-deny, and ingress to the game. The two overlays
+are the deployable roots:
 
-| Namespace | Port on the WireGuard address | Jev | Egress |
-| --- | --- | --- | --- |
-| `lunar-base` | 8141 | on, key from the Secret `lunar-base-jev` | DNS, and TCP 443 to public addresses |
+| Overlay | Namespace | Port on the WireGuard address | Jev | Egress |
+| --- | --- | --- | --- | --- |
+| `live` | `lunar-base` | 8141 | on, key from the Secret `lunar-base-jev` | DNS, and TCP 443 to public addresses |
+| `test` | `lunar-base-test` | 8142 | off: no Secret is referenced | none |
 
 - **One replica, strategy `Recreate`.** The lobby and every game live in the
   memory of one process. There is no autoscaler and no PodDisruptionBudget.
@@ -51,21 +53,25 @@ never enter this repository. The contract test never sees them.
 
 | Supplied | Where | Detail |
 | --- | --- | --- |
-| Namespace | `lunar-base` | With the Restricted Pod Security labels. This root declares no Namespace |
-| Jev Secret | namespace `lunar-base` | An External Secrets projection that creates the Secret `lunar-base-jev` with the key `api-key`. The Deployment cannot start without it |
+| Namespaces | `lunar-base`, `lunar-base-test` | With the Restricted Pod Security labels. This root declares no Namespace |
+| Jev Secret | namespace `lunar-base` only | An External Secrets projection that creates the Secret `lunar-base-jev` with the key `api-key`. The live Deployment cannot start without it. Test needs none |
 | Ingress source ranges | NetworkPolicy `allow-game-ingress` | JSON patch: replace `/spec/ingress/0/from`. The tracked `192.0.2.0/24` is a documentation range (RFC 5737), so an unpatched Application admits nobody |
 | Allowed origins | Deployment `lunar-base`, container `game` | Strategic-merge patch on `env`, keyed on `name`: `LUNAR_ALLOWED_ORIGINS`, as a literal `value`. The tracked `https://example.com` is a reserved name that matches no real browser |
-| Port | 8141 | Reserved in the platform's port list; the public route points at it |
+| Ports | 8141 live, 8142 test | Reserved in the platform's port list; each public route points at its port |
 
 ## Promotion
 
 The overlay begins on the all-zero SHA-256 sentinel. It names an image that
 was never built, so a workload that reaches a cluster on it fails to pull.
 
-The release workflow of `plepicgames/lunar-base` is the only writer of the
-digest. On a merge to the application's `main` it rewrites the one `digest:`
-line of the `images:` entry for `ghcr.io/plepicgames/lunar-base` in
-`lunar-base/overlays/live/kustomization.yaml`. There is no other promotion.
+Two workflows of `plepicgames/lunar-base` write the digests, each in its own
+overlay and nowhere else. Both rewrite the one `digest:` line of the `images:`
+entry for `ghcr.io/plepicgames/lunar-base`:
+
+- `release.yml`, on a merge to the application's `main`:
+  `lunar-base/overlays/live/kustomization.yaml`.
+- `deploy-test.yml`, when the `deploy-test` label is applied to a pull request:
+  `lunar-base/overlays/test/kustomization.yaml`.
 
 The entry carries exactly `name`, `newName` and `digest`, in that order, and
 the contract test refuses a fourth key. Never edit a digest by hand. Roll back
@@ -79,4 +85,5 @@ and a promoted digest both pass.
 ```bash
 bash lunar-base/tests/manifests.sh
 kubectl kustomize lunar-base/overlays/live >/dev/null
+kubectl kustomize lunar-base/overlays/test >/dev/null
 ```

@@ -1,0 +1,29 @@
+---
+# The test environment: one pull request's own build, promoted on the
+# application's `deploy-test` label. The same base as live, in its own
+# namespace and on its own port. Jev is off here: nothing references the Jev
+# Secret and the base allows no egress, so test costs no Jev calls and needs no
+# OpenBao projection.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: lunar-base-test
+resources:
+  - ../../base
+# The all-zero SHA-256 sentinel names an image that was never built, so a
+# workload that reaches a cluster on it fails to pull. Only the application's
+# Deploy Test workflow rewrites the `digest:` line, on a `deploy-test` label;
+# never edit it by hand. The entry carries exactly `name`, `newName` and
+# `digest`.
+images:
+  - name: ghcr.io/plepicgames/lunar-base
+    newName: ghcr.io/plepicgames/lunar-base
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+patches:
+  # 8142: live's 8141 plus one, on the same shared WireGuard address.
+  - target:
+      kind: Service
+      name: lunar-base
+    patch: |-
+      - op: replace
+        path: /spec/ports/0/port
+        value: 8142

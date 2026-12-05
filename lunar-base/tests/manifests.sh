@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Renders the Lunar Base live overlay, the only one, and asserts its
+# Renders both Lunar Base overlays, live and test, and asserts their
 # behaviour: the single-process contract, the restricted non-root container,
-# the default-deny policy, the permitted egress and the Jev Secret referenced
-# by name only. Refuses rather than skips when a tool or the overlay is absent,
-# as the other roots' tests do.
+# the default-deny policy, and per environment its namespace, its port, and
+# Jev. Live references the Jev Secret by name only and allows DNS and HTTPS
+# egress; test references no Secret and allows no egress. Refuses rather than
+# skips when a tool or an overlay is absent, as the other roots' tests do.
 
 for tool in kubectl ruby; do
   if ! command -v "$tool" >/dev/null 2>&1; then
@@ -20,30 +21,34 @@ trap 'rm -rf -- "$temporary"' EXIT
 
 cd "$repo_root"
 
-# The game has one environment, live, by the operator's decision of
-# 2026-10-11. Nothing below asserts anything about a second overlay, so one
-# that came back would be deployable and unchecked: refuse it here.
-overlays="$(find lunar-base/overlays -mindepth 1 -maxdepth 1 | sort)"
-if [ "$overlays" != 'lunar-base/overlays/live' ]; then
-  echo "lunar-base must have exactly one overlay, live; found: $(echo "$overlays" | tr '\n' ' ')" >&2
+# The game has two environments, live and test. Nothing below asserts
+# anything about a third overlay, so one would be deployable and unchecked:
+# refuse it here.
+overlays="$(find lunar-base/overlays -mindepth 1 -maxdepth 1 | sort | tr '\n' ' ')"
+if [ "$overlays" != 'lunar-base/overlays/live lunar-base/overlays/test ' ]; then
+  echo "lunar-base must have exactly two overlays, live and test; found: $overlays" >&2
   exit 1
 fi
 
-overlay='lunar-base/overlays/live'
-test -f "$overlay/kustomization.yaml" || {
-  echo 'missing Lunar Base live overlay' >&2
-  exit 1
-}
-kubectl kustomize "$overlay" >"$temporary/live.yaml"
-test -s "$temporary/live.yaml" || {
-  echo 'Lunar Base live overlay rendered nothing' >&2
-  exit 1
-}
-
-ruby -ryaml - "$temporary/live.yaml" "$overlay/kustomization.yaml" <<'RUBY'
-NAMESPACE = 'lunar-base'
-SERVICE_PORT = 8141
-POLICIES = %w[default-deny allow-game-ingress allow-dns-egress allow-https-egress].freeze
+# Each environment: name, namespace, Service port, and whether Jev is on.
+while read -r environment namespace port jev; do
+  overlay="lunar-base/overlays/$environment"
+  test -f "$overlay/kustomization.yaml" || {
+    echo "missing Lunar Base $environment overlay" >&2
+    exit 1
+  }
+  kubectl kustomize "$overlay" >"$temporary/$environment.yaml"
+  test -s "$temporary/$environment.yaml" || {
+    echo "Lunar Base $environment overlay rendered nothing" >&2
+    exit 1
+  }
+  ruby -ryaml - "$temporary/$environment.yaml" "$overlay/kustomization.yaml" \
+    "$environment" "$namespace" "$port" "$jev" <<'RUBY'
+ENVIRONMENT = ARGV.fetch(2)
+NAMESPACE = ARGV.fetch(3)
+SERVICE_PORT = Integer(ARGV.fetch(4))
+JEV = ARGV.fetch(5) == 'jev'
+POLICIES = (%w[default-deny allow-game-ingress] + (JEV ? %w[allow-dns-egress allow-https-egress] : [])).freeze
 IMAGE = 'ghcr.io/plepicgames/lunar-base'
 # A digest shape, not a digest value: the bootstrap sentinel and a promoted
 # digest are equally valid, so a promotion never breaks this contract.
@@ -169,9 +174,18 @@ def assert_environment(container)
   check(container.fetch('envFrom', []).empty?, 'envFrom is forbidden')
 end
 
-# The Jev key reaches the game by name only: one `secretKeyRef`, and nothing
-# else in the rendered root that names, mounts or defines a Secret.
+# The Jev key reaches the live game by name only: one `secretKeyRef`, and
+# nothing else in the rendered root that names, mounts or defines a Secret.
+# Test has Jev off: no Secret is named at all.
 def assert_jev_secret(container, rendered)
+  unless JEV
+    check(container.fetch('env').none? { |entry| entry.key?('valueFrom') },
+          "#{ENVIRONMENT} must reference no Secret")
+    check(!rendered.include?(JEV_SECRET), "#{ENVIRONMENT} must not name the Jev Secret")
+    check(%w[secretRef secretName secretKeyRef imagePullSecrets].none? { |key| rendered.include?(key) },
+          "#{ENVIRONMENT} must reference no Secret")
+    return
+  end
   references = container.fetch('env').select { |entry| entry.key?('valueFrom') }
   check(references == [{
     'name' => 'TYPESAFE_API_KEY',
@@ -217,6 +231,10 @@ def egress_policies(documents)
 end
 
 def assert_egress(documents)
+  unless JEV
+    check(egress_policies(documents).empty?, "#{ENVIRONMENT} must allow no egress")
+    return
+  end
   check(egress_policies(documents).length == 2, 'the game must allow exactly DNS and HTTPS egress')
   dns = resource(documents, 'NetworkPolicy', 'allow-dns-egress')
   check(dns.fetch('spec') == {
@@ -268,5 +286,9 @@ assert_ingress_policies(documents)
 assert_egress(documents)
 check(!rendered.include?('::'), 'IPv6 exposure is forbidden')
 assert_image_entry(kustomization)
-puts 'lunar-base manifest contract tests passed'
+puts "lunar-base #{ENVIRONMENT} manifest contract tests passed"
 RUBY
+done <<'ENVIRONMENTS'
+live lunar-base 8141 jev
+test lunar-base-test 8142 no-jev
+ENVIRONMENTS
