@@ -12,7 +12,7 @@ resources:
 images:
   - name: ghcr.io/plepicgames/lunar-base
     newName: ghcr.io/plepicgames/lunar-base
-    digest: sha256:ce49c960b07d6b280a48e319b88fb8427fbbc7ab77f9ea5b282a2fa9d1128a99
+    digest: sha256:c115bb67c4edc36836932afdc27e368a7faf2a0a01e04007b1281c7b0a577b9a
 patches:
   - target:
       kind: Service
