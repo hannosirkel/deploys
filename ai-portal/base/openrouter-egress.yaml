@@ -95,7 +95,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: proxy
-          image: nginx/nginx-unprivileged:1.31.10-alpine3.24@sha256:2f67b750ab262c5821e067286dd0dc1adaee0ee8418fbe4956e751ac614b668a
+          image: nginx/nginx-unprivileged:1.31.11-alpine3.24@sha256:0f745d7ec5cb09d75655840bbb697623f07feff3a35c5d9125c2275639c5bf55
           imagePullPolicy: IfNotPresent
           command: [/bin/sh, /config/start.sh]
           ports:

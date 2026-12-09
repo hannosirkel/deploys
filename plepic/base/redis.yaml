@@ -58,7 +58,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: redis
-          image: redis:8.12.1-trixie@sha256:46b0f7e807a9ad5c90682d452f06ca4e93369c3eb24d52afd8642dcb0b8d0b01
+          image: redis:8.12.2-trixie@sha256:ff2d5c1a874e9405c678240a9ba675906e78947d50cd564d34bcf6ba4c6125da
           imagePullPolicy: IfNotPresent
           command: [/bin/sh, -ec]
           args:
