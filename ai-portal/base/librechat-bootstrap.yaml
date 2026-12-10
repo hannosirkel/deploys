@@ -70,7 +70,7 @@ data:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: ai-portal-librechat-bootstrap-v4
+  name: ai-portal-librechat-bootstrap-v5
   annotations: {argocd.argoproj.io/sync-wave: "-10"}
 spec:
   backoffLimit: 2
