@@ -8,7 +8,7 @@ resources:
 images:
   - name: ghcr.io/hannosirkel/servitium
     newName: ghcr.io/hannosirkel/servitium
-    digest: sha256:5f1b82ebc6d7df28b248ca07a992a38d4286d12d8126d528d7278183e5d684b6
+    digest: sha256:802438ca2d4af888158030bfb0cb37e1a5dcc15451b160293d10e189469bd4ff
 patches:
   - path: deployment-patch.yaml
   - path: service-patch.yaml
