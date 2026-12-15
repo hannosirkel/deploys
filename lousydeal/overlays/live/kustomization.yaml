@@ -18,10 +18,10 @@ resources:
 images:
   - name: ghcr.io/hannosirkel/lousydeal-backend
     newName: ghcr.io/hannosirkel/lousydeal-backend
-    digest: sha256:406420ff43cd142192e622d371edc85866343292200fa4a47e89195aa203aa79
+    digest: sha256:89132c82bb840decb77797c32a4ec01cc1d8e88971998e708114e8d5f7897d50
   - name: ghcr.io/hannosirkel/lousydeal-storefront
     newName: ghcr.io/hannosirkel/lousydeal-storefront
-    digest: sha256:e9b49c3f978f000458dc54d2087a2bf55a0f458943e537437b36e650f61f1dca
+    digest: sha256:79fcf88421a75116b43215d7c1969e56718caae649f61a5dd10ad658d5c5548d
 patches:
   # 8121: the next free slot after the reference's 8101/8102 (live) and
   # 8111/8112 (test) and Servitium's 8098/8099 -- all on the one shared
