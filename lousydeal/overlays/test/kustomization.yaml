@@ -8,10 +8,10 @@ resources:
 images:
   - name: ghcr.io/hannosirkel/lousydeal-backend
     newName: ghcr.io/hannosirkel/lousydeal-backend
-    digest: sha256:8c2c1c709e78d909dda6ac2cc3c96146a1961061801859477656ca62c89553d9
+    digest: sha256:1c5c20e99e7e2216a1c357533b208d3e82d044827e319f8b795a167061efd718
   - name: ghcr.io/hannosirkel/lousydeal-storefront
     newName: ghcr.io/hannosirkel/lousydeal-storefront
-    digest: sha256:a58c55cfc79f106f1797cdeead46a5a0b308370625e9ac83514d1c88a4a76d39
+    digest: sha256:963142857cc9512511e00d20c445cd151c40ea4f5d45855321f966328bfe663b
 patches:
   # 8131: this environment's slot in the same shared-WireGuard-address
   # sequence `overlays/live/kustomization.yaml` explains. This is the one
