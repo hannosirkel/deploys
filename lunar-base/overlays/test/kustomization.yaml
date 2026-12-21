@@ -17,7 +17,7 @@ resources:
 images:
   - name: ghcr.io/plepicgames/lunar-base
     newName: ghcr.io/plepicgames/lunar-base
-    digest: sha256:4c34e614399d10dc22a92cfb8bbc84edd9fd27de012db86a3ccf2cae5f4be3ca
+    digest: sha256:9356cce770a38e63c5f091a29dd1a1402381b006339dab95153ab534b626a6e4
 patches:
   # 8142: live's 8141 plus one, on the same shared WireGuard address.
   - target:
