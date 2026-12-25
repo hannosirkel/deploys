@@ -52,7 +52,7 @@ removes the rest.
 Public deployable desired state, one top-level directory per application, which
 Argo CD reconciles into the Orange runtime. The repository root is not a
 deployable Kustomization. The application roots today are `plepic/`,
-`servitium/`, `lousydeal/`, `ai-portal/` and `lunar-base/`. The AI Portal root
+`servitium/`, `lousydeal/`, `ai-portal/`, `lunar-base/` and `arcane/`. The AI Portal root
 currently holds policy only and has no Argo CD Application. The Lunar Base root
 has two overlays, `live` and `test`; test runs one pull request's build, with
 Jev off. An Argo CD Application
@@ -69,6 +69,7 @@ bash plepic/tests/manifests.sh
 bash servitium/tests/manifests.sh
 bash lousydeal/tests/manifests.sh
 bash lunar-base/tests/manifests.sh
+bash arcane/tests/manifests.sh
 bash ai-portal/tests/policy.sh
 
 kubectl kustomize plepic/overlays/live
@@ -79,6 +80,8 @@ kubectl kustomize lousydeal/overlays/live
 kubectl kustomize lousydeal/overlays/test
 kubectl kustomize lunar-base/overlays/live
 kubectl kustomize lunar-base/overlays/test
+kubectl kustomize arcane/overlays/live
+kubectl kustomize arcane/overlays/test
 kubectl kustomize ai-portal/overlays/live
 ```
 

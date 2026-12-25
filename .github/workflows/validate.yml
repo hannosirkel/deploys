@@ -37,6 +37,9 @@ jobs:
           bash lunar-base/tests/manifests.sh
           kubectl kustomize lunar-base/overlays/live >/dev/null
           kubectl kustomize lunar-base/overlays/test >/dev/null
+          bash arcane/tests/manifests.sh
+          kubectl kustomize arcane/overlays/live >/dev/null
+          kubectl kustomize arcane/overlays/test >/dev/null
           bash ai-portal/tests/policy.sh
           bash ai-portal/tests/mongodb.sh
           bash ai-portal/tests/runtime.sh
@@ -74,6 +77,8 @@ jobs:
             lousydeal/overlays/test \
             lunar-base/overlays/live \
             lunar-base/overlays/test \
+            arcane/overlays/live \
+            arcane/overlays/test \
             ai-portal/overlays/live; do
             echo "== kubeconform ${overlay}"
             kubectl kustomize "$overlay" \

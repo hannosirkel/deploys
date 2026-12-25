@@ -6,7 +6,7 @@ overlays, tests, and application-specific documentation. Add future
 applications as sibling roots without making the repository root a deployable
 Kustomization.
 
-The repository currently has five sibling application roots:
+The repository currently has six sibling application roots:
 
 - `servitium/` contains the shared Servitium workload definition and its live
   and test overlays.
@@ -23,6 +23,9 @@ The repository currently has five sibling application roots:
   `live` and `test`. Test receives one pull request's build on the
   application's `deploy-test` label and runs with Jev off. See
   [`lunar-base/README.md`](lunar-base/README.md).
+- `arcane/` contains the Arcane bookkeeping application with its PostgreSQL, and
+  two overlays, `live` and `test`. Orange has no Argo CD Application for it yet,
+  so it is inert on merge. See [`arcane/README.md`](arcane/README.md).
 
 Servitium's two deployable overlays are:
 
@@ -77,7 +80,15 @@ kubectl kustomize lunar-base/overlays/live >/dev/null
 kubectl kustomize lunar-base/overlays/test >/dev/null
 ```
 
-The `Validate` workflow runs all five application roots' checks for pull
+Validate Arcane locally with:
+
+```bash
+bash arcane/tests/manifests.sh
+kubectl kustomize arcane/overlays/live >/dev/null
+kubectl kustomize arcane/overlays/test >/dev/null
+```
+
+The `Validate` workflow runs all six application roots' checks for pull
 requests and pushes to `main`. The repository root remains non-deployable.
 
 ## Governance
