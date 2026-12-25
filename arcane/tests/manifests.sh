@@ -37,7 +37,6 @@ DIGEST = /\Asha256:[0-9a-f]{64}\z/
 POSTGRESQL = %r{\Apostgres:19\.\d+-bookworm@sha256:[0-9a-f]{64}\z}
 # Documentation ranges (RFC 5737) and reserved names (RFC 2606) only.
 DOCUMENTATION_RANGE = %r{\A(192\.0\.2|198\.51\.100|203\.0\.113)\.0/24\z}
-DOCUMENTATION_ADDRESS = /\A(192\.0\.2|198\.51\.100|203\.0\.113)\.\d+\z/
 RESERVED_URL = %r{\Ahttps://([a-z0-9-]+\.)*example\.(com|org|net)\z}
 RESERVED_EMAIL = /\A[a-z]+@example\.(com|org|net)\z/
 NON_PUBLIC_RANGES = %w[
@@ -190,7 +189,7 @@ def assert_postgresql
   end
   volumes = pod['volumes'].to_h { |item| [item['name'], item] }
   check(volumes.dig('data', 'persistentVolumeClaim'), { 'claimName' => 'arcane-postgresql-19' }, 'data volume')
-  check(volumes.dig('init', 'configMap', 'name'), 'arcane-postgresql-init', 'init volume')
+  check(volumes.dig('init', 'configMap'), { 'name' => 'arcane-postgresql-init', 'defaultMode' => 0o550 }, 'init volume')
   mounts = container['volumeMounts'].to_h { |item| [item['name'], item['mountPath']] }
   check(mounts.values_at('data', 'init'), %w[/var/lib/postgresql /docker-entrypoint-initdb.d], 'mounts')
 end
@@ -214,10 +213,8 @@ def assert_claim_and_roles
 end
 
 def assert_services
-  address = spec('Service', 'arcane')['externalIPs'].to_a.first
-  check(address, DOCUMENTATION_ADDRESS, 'service address placeholder')
   check(spec('Service', 'arcane'), {
-          'type' => 'ClusterIP', 'externalIPs' => [address],
+          'type' => 'ClusterIP', 'externalIPs' => ['192.0.2.10'],
           'selector' => { 'app.kubernetes.io/name' => 'arcane' },
           'ports' => [{ 'name' => 'http', 'port' => Integer(PORT), 'protocol' => 'TCP', 'targetPort' => 'http' }]
         }, 'service')
@@ -269,6 +266,8 @@ def assert_promotion
   check(images.map(&:keys), [%w[name newName digest]], 'image entry')
   check([images.first['name'], images.first['newName']], [IMAGE, IMAGE], 'image name')
   check(images.first['digest'], DIGEST, 'digest')
+  check(spec('Deployment', 'arcane').dig('template', 'spec', 'containers', 0, 'image'),
+        "#{IMAGE}@#{images.first['digest']}", 'image of the overlay')
   check(text.scan(/^\s*digest:/).length, 1, 'number of digest lines')
 end
 

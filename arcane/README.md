@@ -30,8 +30,9 @@ The contract test checks both overlays and refuses a third directory under
   creates the roles and the database once, on an empty data directory. **A later
   change of a password in the Secret does not change the role:** run `ALTER ROLE`
   in the database as well. **If the script fails, a restart does not run it again:**
-  PostgreSQL looks ready, and `migrate` fails because the role or the database is
-  missing. Before the first import, delete the claim and sync again.
+  PostgreSQL looks ready, and `migrate` or the service cannot connect. Compare both
+  roles, the owner of the database and its grants with the script. Then run the
+  missing statements by hand as the superuser. Do not delete the claim.
 - **Containers** run as a fixed non-root user with a read-only root file system,
   no privilege escalation, no capabilities and the `RuntimeDefault` seccomp
   profile. The application writes only to `/tmp`, for large uploads.
@@ -50,13 +51,15 @@ The policies deny every other connection between pods and to or from outside.
 
 The application needs HTTPS for the signing keys of Cloudflare Access. A
 NetworkPolicy cannot match a host name. So the rule allows public addresses and
-excludes the private and special-use blocks, which cover the cluster's own networks.
+excludes the private ranges and the other blocks that the policy lists. They cover
+the cluster's own networks.
 
 **What the policies cannot do.** Kubernetes always lets the node reach the pods
 that it hosts. A process on the node can open a connection to the application and
 to PostgreSQL. There, only the identity check and the database password protect
-them. The node's own public addresses stay reachable on 443 until Orange excludes
-them.
+them. These manifests cannot change that: who may run a process on the node, and
+its firewall, are Orange's. The node's own public addresses stay reachable on 443
+until Orange excludes them.
 
 ## What the platform supplies
 
@@ -71,13 +74,13 @@ from OpenBao, and never enter this repository.
 | Secret `arcane-registry` | Each namespace | Type `kubernetes.io/dockerconfigjson`, read access to the private package |
 | Service address | Service `arcane` | JSON patch: replace `/spec/externalIPs/0` with the WireGuard address |
 | Ingress source ranges | NetworkPolicy `allow-app-ingress` | JSON patch: replace `/spec/ingress/0/from` |
-| Node addresses | NetworkPolicy `allow-https-egress` | JSON patch: append each public address of the node to `/spec/egress/0/to/0/ipBlock/except` |
+| Node addresses | NetworkPolicy `allow-https-egress` | JSON patch: append each public IPv4 address of the node, as a `/32`, to `/spec/egress/0/to/0/ipBlock/except` |
 | Settings | Deployment `arcane`, container `app` | Strategic merge on `env`: `ARCANE_ORIGIN`, `ARCANE_ACCESS_ISSUER`, `ARCANE_ACCESS_AUDIENCE`, `ARCANE_ADMIN_EMAILS`, and `ARCANE_ACCESS_SERVICE_TOKENS` when a machine needs access |
 | Ports | 8151 live, 8152 test | To be reserved in the platform's port list |
 | Backup and recovery pods | Each namespace that has a backup | Component labels `backup` and `recovery`. The backup dumps as `postgres`, because row security hides rows from other roles. The restore runs as `arcane_owner`, or the restored tables get the wrong owner |
 
-The tracked values are reserved placeholders. Without the patches nobody reaches
-the application, and no sign-in can pass.
+The tracked values are reserved placeholders. Without the patches no other machine
+and no pod reaches the application, and no sign-in can pass.
 
 ## Promotion
 
