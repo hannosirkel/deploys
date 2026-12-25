@@ -55,9 +55,9 @@ excludes the private ranges and the other blocks that the policy lists. They cov
 the cluster's own networks.
 
 **What the policies cannot do.** Kubernetes always lets the node reach the pods
-that it hosts. A process on the node can open a connection to the application and
-to PostgreSQL. There, only the identity check and the database password protect
-them. These manifests cannot change that: who may run a process on the node, and
+that it hosts. A process on the node, or a pod in the node's own network, can open
+a connection to the application and to PostgreSQL. There, only the identity check
+and the database password protect them; `/books/healthz` answers without identity. These manifests cannot change that: who may run a process on the node, and
 its firewall, are Orange's. The node's own public addresses stay reachable on 443
 until Orange excludes them.
 
@@ -79,8 +79,8 @@ from OpenBao, and never enter this repository.
 | Ports | 8151 live, 8152 test | To be reserved in the platform's port list |
 | Backup and recovery pods | Each namespace that has a backup | Component labels `backup` and `recovery`. The backup dumps as `postgres`, because row security hides rows from other roles. The restore runs as `arcane_owner`, or the restored tables get the wrong owner |
 
-The tracked values are reserved placeholders. Without the patches no other machine
-and no pod reaches the application, and no sign-in can pass.
+The tracked values are reserved placeholders. Without the patches the
+ingress rule admits only a documentation range, and no sign-in can pass.
 
 ## Promotion
 

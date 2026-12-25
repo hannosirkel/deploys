@@ -10,8 +10,8 @@ spec:
 ---
 # The only way in. `192.0.2.0/24` is a documentation range (RFC 5737) and never
 # a real host: Orange replaces `/spec/ingress/0/from` on the Application, so the
-# rule at index 0 must stay the `ipBlock` rule. Unpatched, no other machine and no
-# pod gets in.
+# rule at index 0 must stay the `ipBlock` rule. Unpatched, it admits
+# only that range. The README names what no policy can stop.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
