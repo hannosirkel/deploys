@@ -1,0 +1,111 @@
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  annotations: {argocd.argoproj.io/sync-wave: "-20"}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# The only way in. `192.0.2.0/24` is a documentation range (RFC 5737) and never
+# a real host: Orange replaces `/spec/ingress/0/from` on the Application, so the
+# rule at index 0 must stay the `ipBlock` rule. Unpatched, it admits
+# only that range. The README names what no policy can stop.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-app-ingress
+  annotations: {argocd.argoproj.io/sync-wave: "-20"}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/component: app}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock: {cidr: 192.0.2.0/24}
+      ports:
+        - {port: 8000, protocol: TCP}
+---
+# Orange renders the backup and recovery pods into this namespace with these
+# two component labels. They are not resources of this root.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-postgresql-ingress
+  annotations: {argocd.argoproj.io/sync-wave: "-20"}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/component: postgresql}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app.kubernetes.io/component: app}}
+        - podSelector: {matchLabels: {app.kubernetes.io/component: backup}}
+        - podSelector: {matchLabels: {app.kubernetes.io/component: recovery}}
+      ports:
+        - {port: 5432, protocol: TCP}
+---
+# PostgreSQL itself opens no connection, not even for a name lookup.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-database-egress
+  annotations: {argocd.argoproj.io/sync-wave: "-20"}
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/component, operator: In, values: [app, backup, recovery]}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/component: postgresql}
+      ports:
+        - {port: 5432, protocol: TCP}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+---
+# The application fetches the signing keys of Cloudflare Access; the backup pod
+# uploads its archive. A NetworkPolicy cannot match a host name, so the rule
+# allows public addresses and excludes the blocks below, which cover the
+# cluster's own networks and the metadata address. Orange appends the node's
+# public addresses to `/spec/egress/0/to/0/ipBlock/except`. `recovery` fetches
+# nothing by itself.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-https-egress
+  annotations: {argocd.argoproj.io/sync-wave: "-20"}
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/component, operator: In, values: [app, backup]}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 0.0.0.0/8
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.0.0.0/24
+              - 192.0.2.0/24
+              - 192.168.0.0/16
+              - 198.18.0.0/15
+              - 198.51.100.0/24
+              - 203.0.113.0/24
+              - 224.0.0.0/4
+              - 240.0.0.0/4
+      ports:
+        - {port: 443, protocol: TCP}

@@ -1,0 +1,135 @@
+---
+# Runs once, on an empty data directory. The application refuses to start as a
+# role that owns a table, is a superuser or bypasses row security, and the
+# migration refuses any role but the owner.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: arcane-postgresql-init
+  annotations: {argocd.argoproj.io/sync-wave: "-20"}
+data:
+  10-arcane-roles.sh: |
+    #!/bin/sh
+    set -eu
+
+    psql --set=ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres <<'EOSQL'
+    \getenv owner_password ARCANE_OWNER_PASSWORD
+    \getenv service_password ARCANE_SERVICE_PASSWORD
+    CREATE ROLE arcane_owner LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD :'owner_password';
+    CREATE ROLE arcane_service LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD :'service_password';
+    CREATE DATABASE arcane OWNER arcane_owner;
+    REVOKE ALL ON DATABASE arcane FROM PUBLIC;
+    GRANT CONNECT ON DATABASE arcane TO arcane_service;
+    EOSQL
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  # The books and every attached file. The name carries the PostgreSQL major it
+  # was initialised with: a major upgrade is a logical restore into a new claim.
+  # `Prune=false` keeps a removal from this file from deleting the data.
+  name: arcane-postgresql-19
+  annotations:
+    argocd.argoproj.io/sync-wave: "-20"
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: arcane-postgresql
+  annotations: {argocd.argoproj.io/sync-wave: "-20"}
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: arcane-postgresql}
+  ports:
+    - {name: postgresql, port: 5432, targetPort: postgresql, protocol: TCP}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: arcane-postgresql
+  labels: &labels
+    app.kubernetes.io/name: arcane-postgresql
+    app.kubernetes.io/component: postgresql
+    app.kubernetes.io/part-of: arcane
+  annotations: {argocd.argoproj.io/sync-wave: "-20"}
+spec:
+  replicas: 1
+  serviceName: arcane-postgresql
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: arcane-postgresql
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: postgresql
+          # The platform's PostgreSQL. The backup client has the same version.
+          image: postgres:19.0-bookworm@sha256:f8b826440669ad283328d2ac8326682539eddd91867904ad5abf4ec19269d241
+          imagePullPolicy: IfNotPresent
+          ports:
+            - {name: postgresql, containerPort: 5432, protocol: TCP}
+          env:
+            - {name: POSTGRES_USER, value: postgres}
+            - {name: POSTGRES_DB, value: postgres}
+            - {name: PGDATA, value: /var/lib/postgresql/19/docker}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: arcane-database-admin, key: POSTGRES_SUPERUSER_PASSWORD}}
+            - name: ARCANE_OWNER_PASSWORD
+              valueFrom: {secretKeyRef: {name: arcane-database-admin, key: ARCANE_OWNER_PASSWORD}}
+            - name: ARCANE_SERVICE_PASSWORD
+              valueFrom: {secretKeyRef: {name: arcane-runtime-credentials, key: ARCANE_SERVICE_PASSWORD}}
+          # Over TCP, because the server that runs the init script listens on
+          # its socket only: ready means that the script has finished.
+          startupProbe:
+            exec: &ready {command: [pg_isready, --host=127.0.0.1, --username=postgres, --dbname=postgres]}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            exec: *ready
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            exec: *ready
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql}
+            - {name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true}
+            - {name: run, mountPath: /var/run/postgresql}
+            - {name: tmp, mountPath: /tmp}
+            - {name: dshm, mountPath: /dev/shm}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: arcane-postgresql-19}
+        - name: init
+          configMap: {name: arcane-postgresql-init, defaultMode: 0550}
+        - {name: run, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}
+        - name: dshm
+          emptyDir: {medium: Memory, sizeLimit: 256Mi}

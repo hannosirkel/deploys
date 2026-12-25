@@ -1,0 +1,34 @@
+---
+# The books of record. Promoted by a milestone tag of the application.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: arcane
+resources:
+  - ../../base
+# The all-zero SHA-256 sentinel names an image that was never built, so a
+# workload that reaches a cluster on it fails to pull. Only the application's
+# `release.yml` workflow rewrites the `digest:` line; never edit it by hand. It
+# refuses any other image entry and any second `digest:` line in this file.
+images:
+  - name: ghcr.io/hannosirkel/arcane
+    newName: ghcr.io/hannosirkel/arcane
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+patches:
+  - target: {kind: Service, name: arcane}
+    patch: |-
+      - op: replace
+        path: /spec/ports/0/port
+        value: 8151
+  - target: {kind: Deployment, name: arcane}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: arcane
+      spec:
+        template:
+          spec:
+            containers:
+              - name: app
+                env:
+                  - {name: ARCANE_ENVIRONMENT, value: live}

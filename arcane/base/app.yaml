@@ -1,0 +1,118 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: arcane
+  labels: &labels
+    app.kubernetes.io/name: arcane
+    app.kubernetes.io/component: app
+    app.kubernetes.io/part-of: arcane
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  # One replica and `Recreate`: the old version stops before the init container
+  # changes the schema, so no version ever runs against a schema it does not know.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: arcane
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      # The package is private. Orange projects this Secret; see the README.
+      imagePullSecrets:
+        - name: arcane-registry
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        # The only container that knows the owner's password. The service itself
+        # connects as `arcane_service`, which cannot change the schema.
+        - name: migrate
+          image: ghcr.io/hannosirkel/arcane:unpublished
+          imagePullPolicy: IfNotPresent
+          command: [python3, -m, alembic, upgrade, head]
+          env:
+            # No password in a URL: the PostgreSQL client reads PGPASSWORD, so no
+            # character in it needs escaping and no error message can show it.
+            - name: ARCANE_OWNER_DATABASE_URL
+              value: postgresql+psycopg://arcane_owner@arcane-postgresql:5432/arcane?connect_timeout=10
+            - name: PGPASSWORD
+              valueFrom: {secretKeyRef: {name: arcane-database-admin, key: ARCANE_OWNER_PASSWORD}}
+          resources: &resources
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          securityContext: &hardened
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+      containers:
+        - name: app
+          image: ghcr.io/hannosirkel/arcane:unpublished
+          imagePullPolicy: IfNotPresent
+          ports:
+            - {name: http, containerPort: 8000, protocol: TCP}
+          env:
+            - name: ARCANE_DATABASE_URL
+              value: postgresql+psycopg://arcane_service@arcane-postgresql:5432/arcane?connect_timeout=10
+            - name: PGPASSWORD
+              valueFrom: {secretKeyRef: {name: arcane-runtime-credentials, key: ARCANE_SERVICE_PASSWORD}}
+            # Each overlay names its environment.
+            - {name: ARCANE_ENVIRONMENT, value: unset}
+            # Reserved names (RFC 2606). Orange replaces these four on the
+            # Application from the private inventory. Unpatched, no sign-in can
+            # pass, which is the safe failure.
+            - {name: ARCANE_ORIGIN, value: "https://arcane.example.com"}
+            - {name: ARCANE_ACCESS_ISSUER, value: "https://team.example.com"}
+            - {name: ARCANE_ACCESS_AUDIENCE, value: unset}
+            - {name: ARCANE_ADMIN_EMAILS, value: admin@example.com}
+          # The health endpoint answers from the process alone and needs no
+          # identity. It does not test the database: a database outage must not
+          # restart the application.
+          startupProbe:
+            httpGet: &probe {path: /books/healthz, port: http}
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: *probe
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: *probe
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 6
+          resources: *resources
+          securityContext: *hardened
+          volumeMounts:
+            # An upload above 1 MB is spooled to a temporary file.
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 256Mi}
+---
+# `ClusterIP` with one `externalIP`: no Ingress, NodePort or LoadBalancer. The
+# address is from a documentation range (RFC 5737); Orange replaces
+# `/spec/externalIPs/0` with its WireGuard address. Each overlay sets its port.
+apiVersion: v1
+kind: Service
+metadata:
+  name: arcane
+  annotations: {argocd.argoproj.io/sync-wave: "0"}
+spec:
+  type: ClusterIP
+  externalIPs: [192.0.2.10]
+  selector: {app.kubernetes.io/name: arcane}
+  ports:
+    - {name: http, port: 8000, targetPort: http, protocol: TCP}
