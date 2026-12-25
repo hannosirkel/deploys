@@ -81,7 +81,7 @@ spec:
       containers:
         - name: postgresql
           # The platform's PostgreSQL. The backup client has the same version.
-          image: postgres:19.0-bookworm@sha256:f8b826440669ad283328d2ac8326682539eddd91867904ad5abf4ec19269d241
+          image: postgres:19.0-bookworm@sha256:4883da92f5782327992f60b6ce96c4f20040c73bad8486cf8c40f9ed4c0b578b
           imagePullPolicy: IfNotPresent
           ports:
             - {name: postgresql, containerPort: 5432, protocol: TCP}
