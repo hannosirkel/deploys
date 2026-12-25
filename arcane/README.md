@@ -9,7 +9,7 @@ declares the two Argo CD Applications.
 
 ## Two environments
 
-| Overlay | Namespace | Port on the WireGuard address | Database claim | Holds |
+| Overlay | Namespace | Port | Database claim | Holds |
 | --- | --- | --- | --- | --- |
 | `live` | `arcane` | 8151 | 10Gi | Real books |
 | `test` | `arcane-test` | 8152 | 2Gi | Invented companies only |
@@ -22,23 +22,25 @@ The contract test checks both overlays and refuses a third directory under
 - **The application** is one Deployment with one replica and strategy `Recreate`.
   The old version stops before the init container `migrate` changes the schema.
 - **Three database roles.** `migrate` connects as `arcane_owner`, the service as
-  `arcane_service`, and nothing uses the superuser except the backup and recovery
-  pods. The service cannot change the schema, and row security applies to it. The
-  service container never sees the owner's password.
+  `arcane_service`. The superuser creates both roles once, and later only the
+  backup pod uses it. The service cannot change the schema, and row security
+  applies to it. The service container never sees the owner's password.
 - **PostgreSQL 19** is a StatefulSet with its data on the claim
   `arcane-postgresql-19`. Its Service has no external address. An init script
   creates the roles and the database once, on an empty data directory. **A later
   change of a password in the Secret does not change the role:** run `ALTER ROLE`
-  in the database as well.
+  in the database as well. **If the script fails, a restart does not run it again:**
+  PostgreSQL looks ready, and `migrate` fails because the role or the database is
+  missing. Before the first import, delete the claim and sync again.
 - **Containers** run as a fixed non-root user with a read-only root file system,
   no privilege escalation, no capabilities and the `RuntimeDefault` seccomp
   profile. The application writes only to `/tmp`, for large uploads.
-- **The Service** of the application is `ClusterIP` with the Orange WireGuard
-  address as its only `externalIP`. There is no Ingress, NodePort or LoadBalancer.
+- **The Service** of the application is `ClusterIP` with one `externalIP`. There is
+  no Ingress, NodePort or LoadBalancer.
 
 ## Who may connect
 
-Everything not listed is denied.
+The policies deny every other connection between pods and to or from outside.
 
 | From | To |
 | --- | --- |
@@ -47,8 +49,14 @@ Everything not listed is denied.
 | The application; the backup pod | TCP 443 on public addresses |
 
 The application needs HTTPS for the signing keys of Cloudflare Access. A
-NetworkPolicy cannot match a host name. So the rule allows every public address
-and excludes every special-use IPv4 block, which covers the cluster's own networks.
+NetworkPolicy cannot match a host name. So the rule allows public addresses and
+excludes the private and special-use blocks, which cover the cluster's own networks.
+
+**What the policies cannot do.** Kubernetes always lets the node reach the pods
+that it hosts. A process on the node can open a connection to the application and
+to PostgreSQL. There, only the identity check and the database password protect
+them. The node's own public addresses stay reachable on 443 until Orange excludes
+them.
 
 ## What the platform supplies
 
@@ -61,10 +69,12 @@ from OpenBao, and never enter this repository.
 | Secret `arcane-database-admin` | Each namespace | Keys `POSTGRES_SUPERUSER_PASSWORD` and `ARCANE_OWNER_PASSWORD` |
 | Secret `arcane-runtime-credentials` | Each namespace | Key `ARCANE_SERVICE_PASSWORD` |
 | Secret `arcane-registry` | Each namespace | Type `kubernetes.io/dockerconfigjson`, read access to the private package |
+| Service address | Service `arcane` | JSON patch: replace `/spec/externalIPs/0` with the WireGuard address |
 | Ingress source ranges | NetworkPolicy `allow-app-ingress` | JSON patch: replace `/spec/ingress/0/from` |
+| Node addresses | NetworkPolicy `allow-https-egress` | JSON patch: append each public address of the node to `/spec/egress/0/to/0/ipBlock/except` |
 | Settings | Deployment `arcane`, container `app` | Strategic merge on `env`: `ARCANE_ORIGIN`, `ARCANE_ACCESS_ISSUER`, `ARCANE_ACCESS_AUDIENCE`, `ARCANE_ADMIN_EMAILS`, and `ARCANE_ACCESS_SERVICE_TOKENS` when a machine needs access |
-| Ports | 8151 live, 8152 test | Reserved in the platform's port list |
-| Backup and recovery pods | Each namespace that has a backup | Component labels `backup` and `recovery`; database user `postgres` |
+| Ports | 8151 live, 8152 test | To be reserved in the platform's port list |
+| Backup and recovery pods | Each namespace that has a backup | Component labels `backup` and `recovery`. The backup dumps as `postgres`, because row security hides rows from other roles. The restore runs as `arcane_owner`, or the restored tables get the wrong owner |
 
 The tracked values are reserved placeholders. Without the patches nobody reaches
 the application, and no sign-in can pass.

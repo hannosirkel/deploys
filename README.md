@@ -80,14 +80,6 @@ kubectl kustomize lunar-base/overlays/live >/dev/null
 kubectl kustomize lunar-base/overlays/test >/dev/null
 ```
 
-Validate Arcane locally with:
-
-```bash
-bash arcane/tests/manifests.sh
-kubectl kustomize arcane/overlays/live >/dev/null
-kubectl kustomize arcane/overlays/test >/dev/null
-```
-
 The `Validate` workflow runs all six application roots' checks for pull
 requests and pushes to `main`. The repository root remains non-deployable.
 

@@ -37,6 +37,7 @@ DIGEST = /\Asha256:[0-9a-f]{64}\z/
 POSTGRESQL = %r{\Apostgres:19\.\d+-bookworm@sha256:[0-9a-f]{64}\z}
 # Documentation ranges (RFC 5737) and reserved names (RFC 2606) only.
 DOCUMENTATION_RANGE = %r{\A(192\.0\.2|198\.51\.100|203\.0\.113)\.0/24\z}
+DOCUMENTATION_ADDRESS = /\A(192\.0\.2|198\.51\.100|203\.0\.113)\.\d+\z/
 RESERVED_URL = %r{\Ahttps://([a-z0-9-]+\.)*example\.(com|org|net)\z}
 RESERVED_EMAIL = /\A[a-z]+@example\.(com|org|net)\z/
 NON_PUBLIC_RANGES = %w[
@@ -50,6 +51,21 @@ HARDENED = {
 }.freeze
 DATABASE = 'arcane-postgresql:5432/arcane?connect_timeout=10'
 DOCUMENTS = YAML.load_stream(File.read(RENDERED)).compact
+
+INIT_SCRIPT = <<~'SCRIPT'
+  #!/bin/sh
+  set -eu
+
+  psql --set=ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres <<'EOSQL'
+  \getenv owner_password ARCANE_OWNER_PASSWORD
+  \getenv service_password ARCANE_SERVICE_PASSWORD
+  CREATE ROLE arcane_owner LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD :'owner_password';
+  CREATE ROLE arcane_service LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD :'service_password';
+  CREATE DATABASE arcane OWNER arcane_owner;
+  REVOKE ALL ON DATABASE arcane FROM PUBLIC;
+  GRANT CONNECT ON DATABASE arcane TO arcane_service;
+  EOSQL
+SCRIPT
 
 def check(actual, expected, message)
   return if expected.is_a?(Regexp) ? expected.match?(actual.to_s) : actual == expected
@@ -121,11 +137,8 @@ def assert_application
   check(pod.fetch('containers').map { |item| item['name'] }, ['app'], 'containers')
   migrate = pod['initContainers'].first
   app = pod['containers'].first
-  [migrate, app].each do |container|
-    name, digest = container['image'].split('@', 2)
-    check(name, IMAGE, 'image')
-    check(digest, DIGEST, 'image digest')
-  end
+  check(app['image'].delete_prefix("#{IMAGE}@"), DIGEST, 'image')
+  check(migrate['image'], app['image'], 'image of the migration')
   assert_migration(migrate)
   assert_service_container(app)
   check(pod['volumes'], [{ 'name' => 'tmp', 'emptyDir' => { 'sizeLimit' => '256Mi' } }], 'volumes')
@@ -171,33 +184,40 @@ def assert_postgresql
             'ARCANE_OWNER_PASSWORD' => 'arcane-database-admin/ARCANE_OWNER_PASSWORD',
             'ARCANE_SERVICE_PASSWORD' => 'arcane-runtime-credentials/ARCANE_SERVICE_PASSWORD' },
         ], 'PostgreSQL settings')
-  check(pod['volumes'].find { |item| item['name'] == 'data' }['persistentVolumeClaim'],
-        { 'claimName' => 'arcane-postgresql-19' }, 'data volume')
-  check(container['volumeMounts'].find { |item| item['name'] == 'data' }['mountPath'],
-        '/var/lib/postgresql', 'data mount')
+  %w[startupProbe readinessProbe livenessProbe].each do |probe|
+    check(container.dig(probe, 'exec', 'command'),
+          %w[pg_isready --host=127.0.0.1 --username=postgres --dbname=postgres], probe)
+  end
+  volumes = pod['volumes'].to_h { |item| [item['name'], item] }
+  check(volumes.dig('data', 'persistentVolumeClaim'), { 'claimName' => 'arcane-postgresql-19' }, 'data volume')
+  check(volumes.dig('init', 'configMap', 'name'), 'arcane-postgresql-init', 'init volume')
+  mounts = container['volumeMounts'].to_h { |item| [item['name'], item['mountPath']] }
+  check(mounts.values_at('data', 'init'), %w[/var/lib/postgresql /docker-entrypoint-initdb.d], 'mounts')
+end
+
+# The application starts after its database, its roles and the policies.
+def assert_order
+  late = DOCUMENTS.group_by { |item| item.dig('metadata', 'annotations', 'argocd.argoproj.io/sync-wave') }
+  check(late.keys.sort, %w[-20 0], 'sync waves')
+  check(late['0'].map { |item| "#{item['kind']}/#{item.dig('metadata', 'name')}" }.sort,
+        %w[Deployment/arcane Service/arcane], 'resources of the last wave')
 end
 
 def assert_claim_and_roles
   claim = DOCUMENTS.find { |item| item['kind'] == 'PersistentVolumeClaim' }
   check(claim.dig('metadata', 'annotations', 'argocd.argoproj.io/sync-options'), 'Prune=false', 'claim protection')
   check(claim.dig('spec', 'resources', 'requests', 'storage'), STORAGE, 'claim size')
-  script = DOCUMENTS.find { |item| item['kind'] == 'ConfigMap' }.fetch('data').fetch('10-arcane-roles.sh')
-  %w[owner service].each do |role|
-    check(script.scan(/^CREATE ROLE arcane_#{role} .*;$/), [
-            "CREATE ROLE arcane_#{role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS " \
-            "PASSWORD :'#{role}_password';",
-          ], "role arcane_#{role}")
-  end
-  # Row security is worth nothing if the service can act as the owner.
-  check(script.scan(/^\s*(?:GRANT|ALTER|REVOKE)\b.*$/), [
-          'REVOKE ALL ON DATABASE arcane FROM PUBLIC;',
-          'GRANT CONNECT ON DATABASE arcane TO arcane_service;',
-        ], 'grants')
+  # Word for word: row security is worth nothing if the service can act as the
+  # owner, and there are too many ways to write that.
+  config = DOCUMENTS.find { |item| item['kind'] == 'ConfigMap' }
+  check(config['data'], { '10-arcane-roles.sh' => INIT_SCRIPT }, 'init script')
 end
 
 def assert_services
+  address = spec('Service', 'arcane')['externalIPs'].to_a.first
+  check(address, DOCUMENTATION_ADDRESS, 'service address placeholder')
   check(spec('Service', 'arcane'), {
-          'type' => 'ClusterIP', 'externalIPs' => ['192.168.21.2'],
+          'type' => 'ClusterIP', 'externalIPs' => [address],
           'selector' => { 'app.kubernetes.io/name' => 'arcane' },
           'ports' => [{ 'name' => 'http', 'port' => Integer(PORT), 'protocol' => 'TCP', 'targetPort' => 'http' }]
         }, 'service')
@@ -256,6 +276,7 @@ assert_inventory
 assert_application
 assert_postgresql
 assert_claim_and_roles
+assert_order
 assert_services
 assert_ingress
 assert_egress

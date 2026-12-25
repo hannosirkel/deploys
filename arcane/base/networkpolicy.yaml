@@ -73,9 +73,10 @@ spec:
 ---
 # The application fetches the signing keys of Cloudflare Access; the backup pod
 # uploads its archive. A NetworkPolicy cannot match a host name, so the rule
-# allows every public address and excludes every special-use IPv4 block. The
-# private ranges cover the cluster's own networks: no other workload, node or
-# metadata address is reachable. `recovery` fetches nothing by itself.
+# allows public addresses and excludes the private and special-use blocks, which
+# cover the cluster's own networks and the metadata address. Orange appends the
+# node's public addresses to `/spec/egress/0/to/0/ipBlock/except`. `recovery`
+# fetches nothing by itself.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
