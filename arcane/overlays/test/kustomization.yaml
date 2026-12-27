@@ -12,7 +12,7 @@ resources:
 images:
   - name: ghcr.io/hannosirkel/arcane
     newName: ghcr.io/hannosirkel/arcane
-    digest: sha256:fd7563192f173ab98d73c226f316e875768013b39588e15c1c24139ec19561d7
+    digest: sha256:feeb74f5b0705c3fc6ad891d4386d0e9e9ae90369ee0573d26a5d87fd9f7a8eb
 patches:
   - target: {kind: Service, name: arcane}
     patch: |-
