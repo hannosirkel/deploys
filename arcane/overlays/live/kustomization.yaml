@@ -6,7 +6,6 @@ namespace: arcane
 resources:
   - ../../base
 components:
-  - ../../components/own-postgresql
   - ../../components/shared-postgresql
 # The all-zero SHA-256 sentinel names an image that was never built, so a
 # workload that reaches a cluster on it fails to pull. Only the application's
