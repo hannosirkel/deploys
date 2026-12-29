@@ -4,8 +4,8 @@ This application root holds the Kubernetes resources of Arcane, a bookkeeping
 application. Its source and image build live in the private repository
 `hannosirkel/arcane`.
 
-These manifests describe desired state only. Nothing reconciles them until Orange
-declares the two Argo CD Applications.
+These manifests describe desired state only. Orange declares the Argo CD
+Applications that reconcile them.
 
 ## Two environments
 
@@ -17,15 +17,40 @@ declares the two Argo CD Applications.
 The contract test checks both overlays and refuses a third directory under
 `overlays/`.
 
+## The database server
+
+Each overlay chooses its server under `components:`.
+
+| Components | Meaning |
+| --- | --- |
+| `own-postgresql` | The environment has its own server and uses it |
+| `own-postgresql` and `shared-postgresql` | The application uses the shared server. Its own keeps running for the way back, and only backup and recovery pods reach it |
+| `shared-postgresql` | The own server is gone. The claim stays declared in the base |
+
+`shared-postgresql` is the server `postgresql` in the namespace `postgresql`, which
+Orange runs. The component changes both addresses, sets `ARCANE_OWNER_ROLE` and
+`ARCANE_SERVICE_ROLE`, and moves the application's egress. The passwords come from
+the same Secrets.
+
+| Overlay | Lines under `components:` for the shared server | Database | Roles |
+| --- | --- | --- | --- |
+| `live` | `shared-postgresql` | `arcane` | `arcane_owner`, `arcane_service` |
+| `test` | `shared-postgresql`, then `shared-postgresql/test` | `arcane_test` | `arcane_test_owner`, `arcane_test_service` |
+
+These lines point the application at the other server. They move no data. The last
+column of the table at the end of `tests/manifests.sh` says what each overlay uses
+now (`own`, `both` or `shared`), and changes with it. The test renders all three for
+both overlays.
+
 ## What is here
 
 - **The application** is one Deployment with one replica and strategy `Recreate`.
   The old version stops before the init container `migrate` changes the schema.
-- **Three database roles.** `migrate` connects as `arcane_owner`, the service as
-  `arcane_service`. The superuser creates both roles once, and later only the
-  backup pod uses it. The service cannot change the schema, and row security
+- **Two database roles.** `migrate` connects as the owner, the service as the
+  service role. On its own server the superuser creates both once, and later only
+  the backup pod uses it. The service cannot change the schema, and row security
   applies to it. The service container never sees the owner's password.
-- **PostgreSQL 19** is a StatefulSet with its data on the claim
+- **The own server**, PostgreSQL 19, is a StatefulSet with its data on the claim
   `arcane-postgresql-19`. Its Service has no external address. An init script
   creates the roles and the database once, on an empty data directory. **A later
   change of a password in the Secret does not change the role:** run `ALTER ROLE`
@@ -46,7 +71,8 @@ The policies deny every other connection between pods and to or from outside.
 | From | To |
 | --- | --- |
 | The source ranges that Orange patches in | The application on 8000 |
-| The application; the backup and recovery pods | PostgreSQL on 5432, and cluster DNS |
+| The application | The PostgreSQL server that it uses, on 5432, and cluster DNS |
+| The backup and recovery pods | The own server on 5432, and cluster DNS |
 | The application; the backup pod | TCP 443 on public addresses |
 
 The application needs HTTPS for the signing keys of Cloudflare Access. A
@@ -77,15 +103,13 @@ from OpenBao, and never enter this repository.
 | Node addresses | NetworkPolicy `allow-https-egress` | JSON patch: append each public IPv4 address of the node, as a `/32`, to `/spec/egress/0/to/0/ipBlock/except` |
 | Settings | Deployment `arcane`, container `app` | Strategic merge on `env`: `ARCANE_ORIGIN`, `ARCANE_ACCESS_ISSUER`, `ARCANE_ACCESS_AUDIENCE`, `ARCANE_ADMIN_EMAILS`, and `ARCANE_ACCESS_SERVICE_TOKENS` when a machine needs access |
 | Ports | 8151 live, 8152 test | To be reserved in the platform's port list |
-| Backup and recovery pods | Each namespace that has a backup | Component labels `backup` and `recovery`. The backup dumps as `postgres`, because row security hides rows from other roles. The restore runs as `arcane_owner`, or the restored tables get the wrong owner |
+| Shared server | Namespace `postgresql` | Service and pods as `shared-postgresql` names them, with the database and roles, and ingress from the pods with component label `app` |
+| Backup and recovery pods | Each namespace with an own server | Component labels `backup` and `recovery`. The backup dumps as `postgres`, because row security hides rows from other roles. The restore runs as `arcane_owner`, or the restored tables get the wrong owner |
 
 The tracked values are reserved placeholders. Without the patches the
 ingress rule admits only a documentation range, and no sign-in can pass.
 
 ## Promotion
-
-Both overlays begin on the all-zero SHA-256 sentinel. It names an image that was
-never built, so a pod on it fails to pull.
 
 Two workflows of the application write the digests, each in its own overlay:
 
