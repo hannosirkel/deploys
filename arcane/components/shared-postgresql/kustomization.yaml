@@ -1,0 +1,38 @@
+---
+# The application uses the PostgreSQL server that Orange runs for several
+# applications, under the names of live. Test adds `test/` after this component.
+# It works with and without `own-postgresql`, whose server keeps its backup and
+# recovery pods but no longer the application.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - networkpolicy.yaml
+patches:
+  - target: {kind: Deployment, name: arcane}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: arcane
+      spec:
+        template:
+          spec:
+            initContainers:
+              - name: migrate
+                env:
+                  - name: ARCANE_OWNER_DATABASE_URL
+                    value: postgresql+psycopg://arcane_owner@postgresql.postgresql.svc:5432/arcane?connect_timeout=10
+                  - {name: ARCANE_OWNER_ROLE, value: arcane_owner}
+                  - {name: ARCANE_SERVICE_ROLE, value: arcane_service}
+            containers:
+              - name: app
+                env:
+                  - name: ARCANE_DATABASE_URL
+                    value: postgresql+psycopg://arcane_service@postgresql.postgresql.svc:5432/arcane?connect_timeout=10
+                  - {name: ARCANE_OWNER_ROLE, value: arcane_owner}
+                  - {name: ARCANE_SERVICE_ROLE, value: arcane_service}
+  - target: {kind: NetworkPolicy, name: allow-database-egress}
+    patch: |-
+      - op: replace
+        path: /spec/podSelector/matchExpressions/0/values
+        value: [backup, recovery]
