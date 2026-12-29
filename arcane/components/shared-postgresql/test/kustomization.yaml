@@ -1,0 +1,29 @@
+---
+# Only the names of test: its database and roles on the shared server. A component
+# cannot include its parent, so the overlay lists `shared-postgresql` first.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target: {kind: Deployment, name: arcane}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: arcane
+      spec:
+        template:
+          spec:
+            initContainers:
+              - name: migrate
+                env:
+                  - name: ARCANE_OWNER_DATABASE_URL
+                    value: postgresql+psycopg://arcane_test_owner@postgresql.postgresql.svc:5432/arcane_test?connect_timeout=10
+                  - {name: ARCANE_OWNER_ROLE, value: arcane_test_owner}
+                  - {name: ARCANE_SERVICE_ROLE, value: arcane_test_service}
+            containers:
+              - name: app
+                env:
+                  - name: ARCANE_DATABASE_URL
+                    value: postgresql+psycopg://arcane_test_service@postgresql.postgresql.svc:5432/arcane_test?connect_timeout=10
+                  - {name: ARCANE_OWNER_ROLE, value: arcane_test_owner}
+                  - {name: ARCANE_SERVICE_ROLE, value: arcane_test_service}

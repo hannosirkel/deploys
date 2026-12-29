@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Renders both Arcane overlays and asserts what must stay true: which role and
+# Renders both Arcane overlays, and a copy of each in every state of a move to the
+# shared PostgreSQL server, and asserts what must stay true: which role and
 # password each container gets, the restricted containers, who may connect to
 # whom, and that every private value is a reserved placeholder. Refuses rather
 # than skips when a tool or an overlay is absent.
@@ -25,12 +26,27 @@ if [ "$overlays" != 'arcane/overlays/live arcane/overlays/test ' ]; then
   exit 1
 fi
 
-while read -r environment namespace port storage; do
-  overlay="arcane/overlays/$environment"
-  kubectl kustomize "$overlay" >"$temporary/$environment.yaml"
-  ruby -ryaml - "$temporary/$environment.yaml" "$overlay/kustomization.yaml" \
-    "$environment" "$namespace" "$port" "$storage" <<'RUBY'
-RENDERED, KUSTOMIZATION, ENVIRONMENT, NAMESPACE, PORT, STORAGE = ARGV
+# Which servers an environment has: `own` alone, `both` once the application uses
+# the shared one, and `shared` once its own server is gone. Prints the lines that
+# an overlay has under `components:`.
+components() { # environment, servers
+  if [ "$2" != shared ]; then echo '  - ../../components/own-postgresql'; fi
+  if [ "$2" != own ]; then
+    echo '  - ../../components/shared-postgresql'
+    if [ "$1" = test ]; then echo '  - ../../components/shared-postgresql/test'; fi
+  fi
+}
+
+assert_overlay() { # overlay, environment, namespace, port, storage, servers
+  local overlay="$1"
+  shift
+  kubectl kustomize "$overlay" >"$temporary/rendered.yaml"
+  ruby -ryaml - "$temporary/rendered.yaml" "$overlay/kustomization.yaml" "$@" <<'RUBY'
+RENDERED, KUSTOMIZATION, ENVIRONMENT, NAMESPACE, PORT, STORAGE, SERVERS = ARGV
+OWN_SERVER = %w[own both].include?(SERVERS)
+USES_SHARED = %w[both shared].include?(SERVERS)
+raise "unknown servers: #{SERVERS}" unless OWN_SERVER || USES_SHARED
+
 IMAGE = 'ghcr.io/hannosirkel/arcane'
 # A shape and not a value, so that a promotion never breaks this contract.
 DIGEST = /\Asha256:[0-9a-f]{64}\z/
@@ -48,7 +64,12 @@ HARDENED = {
   'allowPrivilegeEscalation' => false, 'capabilities' => { 'drop' => ['ALL'] },
   'readOnlyRootFilesystem' => true
 }.freeze
-DATABASE = 'arcane-postgresql:5432/arcane?connect_timeout=10'
+# The database, and the start of both role names.
+NAME = USES_SHARED ? { 'live' => 'arcane', 'test' => 'arcane_test' }.fetch(ENVIRONMENT) : 'arcane'
+HOST = USES_SHARED ? 'postgresql.postgresql.svc' : 'arcane-postgresql'
+DATABASE = "#{HOST}:5432/#{NAME}?connect_timeout=10"
+# The defaults of the application are the names on its own server.
+ROLES = USES_SHARED ? { 'ARCANE_OWNER_ROLE' => "#{NAME}_owner", 'ARCANE_SERVICE_ROLE' => "#{NAME}_service" } : {}
 DOCUMENTS = YAML.load_stream(File.read(RENDERED)).compact
 
 INIT_SCRIPT = <<~'SCRIPT'
@@ -115,12 +136,15 @@ end
 # A Secret, a Namespace, an Ingress or an ExternalSecret shows up here.
 def assert_inventory
   kinds = DOCUMENTS.map { |item| "#{item['kind']}/#{item.dig('metadata', 'name')}" }
-  check(kinds.sort, %w[
-    ConfigMap/arcane-postgresql-init Deployment/arcane NetworkPolicy/allow-app-ingress
+  expected = %w[
+    Deployment/arcane NetworkPolicy/allow-app-ingress
     NetworkPolicy/allow-database-egress NetworkPolicy/allow-https-egress NetworkPolicy/allow-postgresql-ingress
     NetworkPolicy/default-deny PersistentVolumeClaim/arcane-postgresql-19 Service/arcane
-    Service/arcane-postgresql StatefulSet/arcane-postgresql
-  ], 'resources')
+  ]
+  own = %w[ConfigMap/arcane-postgresql-init Service/arcane-postgresql StatefulSet/arcane-postgresql]
+  expected += own if OWN_SERVER
+  expected << 'NetworkPolicy/allow-shared-postgresql-egress' if USES_SHARED
+  check(kinds.sort, expected.sort, 'resources')
   check(DOCUMENTS.map { |item| item.dig('metadata', 'namespace') }.uniq, [NAMESPACE], 'namespaces')
 end
 
@@ -147,7 +171,7 @@ end
 def assert_migration(container)
   check(container['command'], %w[python3 -m alembic upgrade head], 'migration command')
   check(settings(container), [
-          { 'ARCANE_OWNER_DATABASE_URL' => "postgresql+psycopg://arcane_owner@#{DATABASE}" },
+          { 'ARCANE_OWNER_DATABASE_URL' => "postgresql+psycopg://#{NAME}_owner@#{DATABASE}", **ROLES },
           { 'PGPASSWORD' => 'arcane-database-admin/ARCANE_OWNER_PASSWORD' },
         ], 'migration settings')
 end
@@ -164,7 +188,7 @@ def assert_service_container(container)
   check(literal.delete('ARCANE_ACCESS_ISSUER'), RESERVED_URL, 'issuer placeholder')
   check(literal.delete('ARCANE_ADMIN_EMAILS'), RESERVED_EMAIL, 'admin placeholder')
   # ARCANE_IDENTITY=dev would switch the identity check off, so its absence counts.
-  check(literal, { 'ARCANE_DATABASE_URL' => "postgresql+psycopg://arcane_service@#{DATABASE}",
+  check(literal, { 'ARCANE_DATABASE_URL' => "postgresql+psycopg://#{NAME}_service@#{DATABASE}", **ROLES,
                    'ARCANE_ENVIRONMENT' => ENVIRONMENT, 'ARCANE_ACCESS_AUDIENCE' => 'unset' }, 'settings')
 end
 
@@ -192,6 +216,14 @@ def assert_postgresql
   check(volumes.dig('init', 'configMap'), { 'name' => 'arcane-postgresql-init', 'defaultMode' => 0o550 }, 'init volume')
   mounts = container['volumeMounts'].to_h { |item| [item['name'], item['mountPath']] }
   check(mounts.values_at('data', 'init'), %w[/var/lib/postgresql /docker-entrypoint-initdb.d], 'mounts')
+  check(spec('Service', 'arcane-postgresql'), {
+          'type' => 'ClusterIP', 'selector' => { 'app.kubernetes.io/name' => 'arcane-postgresql' },
+          'ports' => [{ 'name' => 'postgresql', 'port' => 5432, 'protocol' => 'TCP', 'targetPort' => 'postgresql' }]
+        }, 'PostgreSQL service')
+  # Word for word: row security is worth nothing if the service can act as the
+  # owner, and there are too many ways to write that.
+  config = DOCUMENTS.find { |item| item['kind'] == 'ConfigMap' }
+  check(config['data'], { '10-arcane-roles.sh' => INIT_SCRIPT }, 'init script')
 end
 
 # The application starts after its database, its roles and the policies.
@@ -202,26 +234,19 @@ def assert_order
         %w[Deployment/arcane Service/arcane], 'resources of the last wave')
 end
 
-def assert_claim_and_roles
+# Also without its server: the claim holds the books of before the move.
+def assert_claim
   claim = DOCUMENTS.find { |item| item['kind'] == 'PersistentVolumeClaim' }
   check(claim.dig('metadata', 'annotations', 'argocd.argoproj.io/sync-options'), 'Prune=false', 'claim protection')
   check(claim.dig('spec', 'resources', 'requests', 'storage'), STORAGE, 'claim size')
-  # Word for word: row security is worth nothing if the service can act as the
-  # owner, and there are too many ways to write that.
-  config = DOCUMENTS.find { |item| item['kind'] == 'ConfigMap' }
-  check(config['data'], { '10-arcane-roles.sh' => INIT_SCRIPT }, 'init script')
 end
 
-def assert_services
+def assert_service
   check(spec('Service', 'arcane'), {
           'type' => 'ClusterIP', 'externalIPs' => ['192.0.2.10'],
           'selector' => { 'app.kubernetes.io/name' => 'arcane' },
           'ports' => [{ 'name' => 'http', 'port' => Integer(PORT), 'protocol' => 'TCP', 'targetPort' => 'http' }]
         }, 'service')
-  check(spec('Service', 'arcane-postgresql'), {
-          'type' => 'ClusterIP', 'selector' => { 'app.kubernetes.io/name' => 'arcane-postgresql' },
-          'ports' => [{ 'name' => 'postgresql', 'port' => 5432, 'protocol' => 'TCP', 'targetPort' => 'postgresql' }]
-        }, 'PostgreSQL service')
 end
 
 def assert_ingress
@@ -245,12 +270,24 @@ def assert_egress
   dns = { 'namespaceSelector' => { 'matchLabels' => { 'kubernetes.io/metadata.name' => 'kube-system' } },
           'podSelector' => { 'matchLabels' => { 'k8s-app' => 'kube-dns' } } }
   check(spec('NetworkPolicy', 'allow-database-egress'), {
-          'podSelector' => component('app', 'backup', 'recovery'), 'policyTypes' => ['Egress'],
+          'podSelector' => component(*(USES_SHARED ? [] : ['app']), 'backup', 'recovery'), 'policyTypes' => ['Egress'],
           'egress' => [
             { 'to' => [{ 'podSelector' => component('postgresql') }], 'ports' => [tcp(5432)] },
             { 'to' => [dns], 'ports' => [{ 'port' => 53, 'protocol' => 'UDP' }, tcp(53)] },
           ]
         }, 'database egress')
+  if USES_SHARED
+    server = { 'namespaceSelector' => { 'matchLabels' => { 'kubernetes.io/metadata.name' => 'postgresql' } },
+               'podSelector' => { 'matchLabels' => { 'app.kubernetes.io/name' => 'postgresql',
+                                                     'app.kubernetes.io/component' => 'postgresql' } } }
+    check(spec('NetworkPolicy', 'allow-shared-postgresql-egress'), {
+            'podSelector' => component('app'), 'policyTypes' => ['Egress'],
+            'egress' => [
+              { 'to' => [server], 'ports' => [tcp(5432)] },
+              { 'to' => [dns], 'ports' => [{ 'port' => 53, 'protocol' => 'UDP' }, tcp(53)] },
+            ]
+          }, 'egress to the shared server')
+  end
   https = spec('NetworkPolicy', 'allow-https-egress')
   excluded = https.dig('egress', 0, 'to', 0, 'ipBlock', 'except').to_a
   check(excluded.sort, NON_PUBLIC_RANGES.sort, 'excluded ranges')
@@ -273,16 +310,33 @@ end
 
 assert_inventory
 assert_application
-assert_postgresql
-assert_claim_and_roles
+assert_postgresql if OWN_SERVER
+assert_claim
 assert_order
-assert_services
+assert_service
 assert_ingress
 assert_egress
 assert_promotion
-puts "arcane #{ENVIRONMENT} manifest contract tests passed"
+puts "arcane #{ENVIRONMENT} manifest contract tests passed, servers: #{SERVERS}"
 RUBY
+}
+
+# The last column is the state that the overlay has now.
+while read -r environment namespace port storage servers; do
+  assert_overlay "arcane/overlays/$environment" "$environment" "$namespace" "$port" "$storage" "$servers"
+  for state in own both shared; do
+    rm -rf -- "$temporary/arcane"
+    mkdir "$temporary/arcane"
+    cp -R arcane/base arcane/components arcane/overlays "$temporary/arcane/"
+    copy="$temporary/arcane/overlays/$environment"
+    { sed '/^components:$/,$d' "arcane/overlays/$environment/kustomization.yaml"
+      echo components:
+      components "$environment" "$state"
+      sed '1,/^components:$/d; /^  - \.\.\/\.\.\/components\//d' "arcane/overlays/$environment/kustomization.yaml"
+    } >"$copy/kustomization.yaml"
+    assert_overlay "$copy" "$environment" "$namespace" "$port" "$storage" "$state"
+  done
 done <<'ENVIRONMENTS'
-live arcane 8151 10Gi
-test arcane-test 8152 2Gi
+live arcane 8151 10Gi own
+test arcane-test 8152 2Gi own
 ENVIRONMENTS
