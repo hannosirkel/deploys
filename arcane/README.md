@@ -37,6 +37,9 @@ the same Secrets.
 | `live` | `shared-postgresql` | `arcane` | `arcane_owner`, `arcane_service` |
 | `test` | `shared-postgresql`, then `shared-postgresql/test` | `arcane_test` | `arcane_test_owner`, `arcane_test_service` |
 
+`test` first needs a build of Arcane that reads the two role settings: an older one
+accepts only the names of `live`, and its migration fails.
+
 These lines point the application at the other server. They move no data. The last
 column of the table at the end of `tests/manifests.sh` says what each overlay uses
 now (`own`, `both` or `shared`), and changes with it. The test renders all three for

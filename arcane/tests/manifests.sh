@@ -200,6 +200,10 @@ def assert_postgresql
   assert_pod(pod, 999)
   check(pod.fetch('containers').length, 1, 'PostgreSQL containers')
   container = pod['containers'].first
+  selector = spec('Service', 'arcane-postgresql')['selector']
+  check(set.dig('template', 'metadata', 'labels').slice(*selector.keys), selector, 'labels that the Service selects')
+  check(container['ports'], [{ 'name' => 'postgresql', 'containerPort' => 5432, 'protocol' => 'TCP' }],
+        'PostgreSQL port')
   check(container['image'], POSTGRESQL, 'PostgreSQL image')
   check(settings(container), [
           { 'POSTGRES_USER' => 'postgres', 'POSTGRES_DB' => 'postgres', 'PGDATA' => '/var/lib/postgresql/19/docker' },
