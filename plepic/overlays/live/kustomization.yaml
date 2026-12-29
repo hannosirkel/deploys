@@ -7,10 +7,10 @@ resources:
 images:
   - name: ghcr.io/hannosirkel/plepic-backend
     newName: ghcr.io/hannosirkel/plepic-backend
-    digest: sha256:2a60b47caa6a5815581e8db3702c60d2d9ad0b989d3e2f1f241307abea73d138
+    digest: sha256:96a87a980becc63ff43e59900a72e1b8962900a699e25ea44a80a9c4e65cdb7c
   - name: ghcr.io/hannosirkel/plepic-storefront
     newName: ghcr.io/hannosirkel/plepic-storefront
-    digest: sha256:673f1f0e14d8283d6e1533ac4c1b691857c461470c3e34cd575515af6784f03b
+    digest: sha256:6a29c12f08b8134e0ed8828f21c299a85684abf6131148c54966a39971d07f40
 patches:
   - target:
       kind: Service
