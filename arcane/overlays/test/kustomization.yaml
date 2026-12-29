@@ -14,7 +14,7 @@ components:
 images:
   - name: ghcr.io/hannosirkel/arcane
     newName: ghcr.io/hannosirkel/arcane
-    digest: sha256:3399fa070a3eda5fed59c1c4588302d4e412ac4a29b95b3488965a29477bddb0
+    digest: sha256:1e3fceae069aeffdea45481b4062f40b0b35cd39ea1d2fef39ebb59a13cd705b
 patches:
   - target: {kind: Service, name: arcane}
     patch: |-
