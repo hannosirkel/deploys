@@ -23,22 +23,6 @@ data:
     EOSQL
 ---
 apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  # The books and every attached file. The name carries the PostgreSQL major it
-  # was initialised with: a major upgrade is a logical restore into a new claim.
-  # `Prune=false` keeps a removal from this file from deleting the data.
-  name: arcane-postgresql-19
-  annotations:
-    argocd.argoproj.io/sync-wave: "-20"
-    argocd.argoproj.io/sync-options: Prune=false
-spec:
-  accessModes: [ReadWriteOnce]
-  resources:
-    requests:
-      storage: 10Gi
----
-apiVersion: v1
 kind: Service
 metadata:
   name: arcane-postgresql

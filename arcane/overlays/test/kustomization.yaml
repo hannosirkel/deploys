@@ -5,6 +5,8 @@ kind: Kustomization
 namespace: arcane-test
 resources:
   - ../../base
+components:
+  - ../../components/own-postgresql
 # The all-zero SHA-256 sentinel names an image that was never built, so a
 # workload that reaches a cluster on it fails to pull. Only the application's
 # `deploy-test.yml` workflow rewrites the `digest:` line; never edit it by hand. It
