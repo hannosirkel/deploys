@@ -342,5 +342,5 @@ while read -r environment namespace port storage servers; do
   done
 done <<'ENVIRONMENTS'
 live arcane 8151 10Gi own
-test arcane-test 8152 2Gi own
+test arcane-test 8152 2Gi both
 ENVIRONMENTS
