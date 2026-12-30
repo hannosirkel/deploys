@@ -341,6 +341,6 @@ while read -r environment namespace port storage servers; do
     assert_overlay "$copy" "$environment" "$namespace" "$port" "$storage" "$state"
   done
 done <<'ENVIRONMENTS'
-live arcane 8151 10Gi both
-test arcane-test 8152 2Gi both
+live arcane 8151 10Gi shared
+test arcane-test 8152 2Gi shared
 ENVIRONMENTS

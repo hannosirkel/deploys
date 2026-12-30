@@ -6,7 +6,6 @@ namespace: arcane-test
 resources:
   - ../../base
 components:
-  - ../../components/own-postgresql
   - ../../components/shared-postgresql
   - ../../components/shared-postgresql/test
 # The all-zero SHA-256 sentinel names an image that was never built, so a
